@@ -122,6 +122,21 @@ type Message struct {
 `Body` and `Context` accept Jeva values (§7) or any Go value that encodes to
 JSON, such as structs with `json` tags.
 
+The queue is in memory: messages still queued when the process stops are
+lost. It sits behind an interface, so a durable queue (a database, a message
+broker) can replace it later without changing anything else:
+
+```go
+type Queue interface {
+    Put(ctx context.Context, m Queued) error
+    Take(ctx context.Context) (Queued, error)
+    Done(ctx context.Context, m Queued) error   // the message finished, with or without an error
+}
+```
+
+`AppConfig.Queue` takes either a size for the built-in queue or an
+implementation of this interface.
+
 Sending:
 
 - `app.Send(ctx, input, msg) error` queues the message and returns. If the
@@ -192,7 +207,7 @@ Each interface has a function adapter (`output.Func`, `data.Func`,
 
 | Data source | Request means | Returns |
 |---|---|---|
-| `data.Files(fsys)` | a path | `.json`: the parsed value; `.jsonl`: a list; `.csv`: a list of records; anything else: text |
+| `data.Files(fsys)` | a path | `.json`: the parsed value; `.jsonl`: a list; `.csv`: a list of records; anything else: text. A missing file is a `data` error, since it is usually a typo. |
 | `data.Memory(map[string]any)` | a key | the stored value |
 | `data.List(records)` | a filter `field=value`, or empty for all | a list of records |
 | `data.SQL(db, queries)` | a query name | a list of records from `database/sql` |
@@ -360,12 +375,8 @@ github.com/jeva-lang/jeva-go/zerolog   separate module: slog → zerolog adapter
    score answers. Should jeva-go also offer adapters that emulate them on
    general language models (OpenAI, Anthropic, Gemini), with approximate
    probabilities? That is useful for experiments but gives weaker answers.
-2. **Missing files in `data.Files`.** The spec says no data is an empty value.
-   Is a missing file "no data" (empty text) or a mistake (a `data` error)?
-   Proposed: an error, because a missing file is usually a typo.
-3. **Persistent queue.** The queue is in memory: queued messages are lost if
-   the process stops. Is that acceptable for now, with a pluggable queue
-   interface later?
+2. ~~Missing files in `data.Files`~~: decided, a `data` error.
+3. ~~Persistent queue~~: decided, in memory, behind a `Queue` interface.
 4. **Order with several workers.** The `Key` rule above changes the spec's
    provisional rule (§3.3) and settles part of open question 3
    (concurrency). If accepted, the spec should describe it.
