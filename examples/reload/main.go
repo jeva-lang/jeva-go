@@ -43,9 +43,9 @@ func run(ctx context.Context, w io.Writer) error {
 	rt := jeva.New(jeva.Options{Model: mock.New(nil)})
 	defer rt.Close(ctx)
 	app, err := rt.Load(ctx, "greeter", jeva.AppConfig{
-		Sources: os.DirFS(dir),
-		Watch:   20 * time.Millisecond, // check the files this often
-		Outputs: map[string]jeva.Output{"out": jeva.OutputFunc(func(context.Context, jeva.Emission) error { return nil })},
+		Sources:  os.DirFS(dir),
+		Watch:    20 * time.Millisecond, // check the files this often
+		Outputs:  map[string]jeva.Output{"out": jeva.OutputFunc(func(context.Context, jeva.Emission) error { return nil })},
 		OnReload: func(e jeva.ReloadEvent) { reloads <- e },
 	})
 	if err != nil {
