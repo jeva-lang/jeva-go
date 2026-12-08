@@ -59,9 +59,15 @@ type Error struct {
 	Code string // stable identifier, such as "text-margin"
 	Msg  string
 	Hint string // a suggested fix, or ""
+	Warn bool   // a warning: reported, but the program still runs
 }
 
-func (e *Error) Error() string { return e.Pos.String() + ": " + e.Msg }
+func (e *Error) Error() string {
+	if e.Warn {
+		return e.Pos.String() + ": warning: " + e.Msg
+	}
+	return e.Pos.String() + ": " + e.Msg
+}
 
 // line is one line of the program after #include resolution.
 type line struct {
