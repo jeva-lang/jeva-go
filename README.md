@@ -4,8 +4,9 @@ The Go implementation of [Jeva](https://jeva.alexna.ca), a small language for
 programming fast AI judgment with System One models such as TypeSafe's Jev.
 
 > **Status: early.** The lexer and parser (`internal/syntax`), the checker
-> (`internal/check`) and values (`internal/value`) are written; the compiler
-> and runtime are next. The design is in
+> (`internal/check`), values (`internal/value`) and the compiler and
+> interpreter (`internal/exec`) are written; the public runtime (`jeva`) and
+> the model providers are next. The design is in
 > [docs/design.md](docs/design.md) and the planned API in [docs/api.md](docs/api.md).
 > The language itself is specified in [jeva-lang/jeva](https://github.com/jeva-lang/jeva).
 

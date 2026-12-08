@@ -63,10 +63,16 @@ func (e *Error) Error() string { return e.Msg }
 
 func errorf(format string, args ...any) error { return &Error{Msg: fmt.Sprintf(format, args...)} }
 
+// Describer is implemented by values that are not data values, such as
+// answers, to name themselves in error messages.
+type Describer interface{ Describe() string }
+
 // Describe names a value for an error message: its kind and, for short
 // scalars, the value itself.
 func Describe(v Value) string {
 	switch x := v.(type) {
+	case Describer:
+		return x.Describe()
 	case nil:
 		return "null"
 	case bool:
