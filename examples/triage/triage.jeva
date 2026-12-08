@@ -1,0 +1,34 @@
+// Support triage. Upset customers go to a person at once. Billing and
+// shipping questions get a drafted reply that sees the customer's orders;
+// anything else, or a topic the model is not sure of, goes to a person.
+
+input   inbox     // { customer, text }
+output  reply     // a reply to send to the customer
+output  people    // a message a person should handle
+data    orders    // the customer's orders, from the host's database
+service draft     // writes a reply; the host decides how
+
+noul upset "Is the customer angry, or threatening to leave?" > 0.8
+
+choice topic "What is this message about?" confidence > 0.7 {
+    options {
+        billing:  Charges, refunds and invoices
+        shipping: Where an order is, and delivery problems
+        other:    Anything else
+    }
+}
+
+on inbox as m {
+    if (upset()) {
+        emit people({ why: "upset", customer: m.customer, text: m.text })
+        return
+    }
+    case (topic()) {
+        "billing", "shipping" => {
+            let history = orders("orders of ${m.customer}")
+            emit reply(call draft({ text: m.text, orders: history }))
+        }
+        "other" => emit people({ why: "other topic", customer: m.customer, text: m.text })
+        unsure  => emit people({ why: "unsure of the topic", customer: m.customer, text: m.text })
+    }
+}
