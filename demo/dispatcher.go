@@ -183,11 +183,11 @@ func readTrace(t *jeva.Trace, out *Outcome) {
 // without a real model, and the fallback when Jev cannot be reached.
 func Scripted() jeva.Model {
 	words := map[string][]string{
-		"the government":  {"healthcare", "neighbour", "tax", "law", "school", "apartment", "rent", "road", "pension", "visa"},
-		"their employer":  {"money", "promotion", "job", "raise", "salary", "holiday", "vacation", "career", "work"},
-		"their friends":   {"friend", "guitar", "party", "fun", "lonely", "company", "advice"},
-		"their partner":   {"love", "baby", "holiday", "vacation", "home", "family", "hug", "date"},
-		"themselves":      {"money", "lose", "learn", "guitar", "quit", "friend", "apartment", "fit", "sleep", "read", "nap"},
+		"the government": {"healthcare", "neighbour", "tax", "law", "school", "apartment", "rent", "road", "pension", "visa"},
+		"their employer": {"money", "promotion", "job", "raise", "salary", "holiday", "vacation", "career", "work"},
+		"their friends":  {"friend", "guitar", "party", "fun", "lonely", "company", "advice"},
+		"their partner":  {"love", "baby", "holiday", "vacation", "home", "family", "hug", "date"},
+		"themselves":     {"money", "lose", "learn", "guitar", "quit", "friend", "apartment", "fit", "sleep", "read", "nap"},
 	}
 	moods := map[string]map[string]float64{ // how a wish moves each feeling
 		"happiness": {"love": -0.5, "lonely": -0.7, "quit": -0.8, "holiday": 0.4, "vacation": 0.4, "baby": 0.5, "party": 0.4},
