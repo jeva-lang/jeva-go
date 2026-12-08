@@ -801,10 +801,7 @@ func tasksQuery(r jeva.DataRequest) (string, []any, error) {
 4. **Unknown bindings are errors.** Binding a name the program does not
    declare fails `Load`, which catches typos but means a shared configuration
    cannot bind extra names. Proposed: error.
-5. **Switching waits for running runs.** Guarantee 3 in §11.1 means a long
-   run delays the new version, up to the run timeout. The alternative lets
-   old and new versions overlap briefly, which is faster but breaks the
-   single stream. Proposed: wait.
+5. ~~Switching waits for running runs~~: decided, wait (§11.1).
 6. **The CLI.** `jeva check` and `jeva run` need a way to bind outputs and
    data without Go code, probably a small JSON configuration file. To be
    designed separately.
