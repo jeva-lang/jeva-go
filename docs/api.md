@@ -18,10 +18,11 @@ Contents:
 8. [Errors](#8-errors)
 9. [Traces and stats](#9-traces-and-stats)
 10. [Timeouts and limits](#10-timeouts-and-limits)
-11. [Packages with implementations](#11-packages-with-implementations)
-12. [Thread safety and lifecycle](#12-thread-safety-and-lifecycle)
-13. [A complete example](#13-a-complete-example)
-14. [Open points](#14-open-points)
+11. [Live updates](#11-live-updates)
+12. [Packages with implementations](#12-packages-with-implementations)
+13. [Thread safety and lifecycle](#13-thread-safety-and-lifecycle)
+14. [A complete example](#14-a-complete-example)
+15. [Open points](#15-open-points)
 
 ## 1. Programs
 
@@ -43,7 +44,8 @@ func (p *Program) Outputs() []string     // declared outputs
 func (p *Program) Data() []string        // declared data sources
 func (p *Program) Services() []string    // declared services
 func (p *Program) Warnings() []Diagnostic
-func (p *Program) Files() []string       // every source file read, main first; for file watchers
+func (p *Program) Files() []string       // every source file read, main first
+func (p *Program) Version() string       // a hash of every source file's content; equal sources, equal version
 ```
 
 For programs held in memory:
@@ -95,6 +97,10 @@ type AppConfig struct {
     Outputs  map[string]Output     // one per declared output
     Data     map[string]DataSource // one per declared data source
     Services map[string]Service    // one per declared service
+    Resolver Resolver              // binds names the maps above do not; for programs that change (§11)
+
+    Watch  time.Duration          // poll the sources this often and reload on change; 0: off (§11)
+    Verify func(*Program) error   // a last check before a new version goes live; nil: none
 
     Workers   int   // messages running at once; 0: 1, a single stream (spec §3.4)
     QueueSize int   // capacity of the built-in queue; 0: 1000
@@ -104,8 +110,9 @@ type AppConfig struct {
     Limits   Limits       // likewise
     Logger   *slog.Logger // nil: the runtime's logger, with app=<name>
 
-    OnError func(*RuntimeError) // called after every failed run
-    OnTrace func(*Trace)        // called after every run; nil: no tracing
+    OnError  func(*RuntimeError) // called after every failed run
+    OnTrace  func(*Trace)        // called after every run; nil: no tracing
+    OnReload func(ReloadEvent)   // called after every reload attempt, successful or not
 }
 
 type App struct{ /* unexported */ }
@@ -128,11 +135,18 @@ func (a *App) TrySend(input string, m Message) error
 // first, Handle stops waiting and returns ctx.Err(); the run continues.
 func (a *App) Handle(ctx context.Context, input string, m Message) (*Result, error)
 
-// Reload recompiles the program from the app's sources and checks its
-// bindings. On success, new messages run the new program; runs in progress
-// finish on the old one. On failure the old program keeps running and the
-// error is returned.
+// Reload recompiles the program from the app's sources and, if it is valid,
+// puts it live without losing or breaking any message (§11). On failure the
+// current version keeps running and the error is returned. Reloading
+// unchanged sources does nothing.
 func (a *App) Reload(ctx context.Context) error
+
+// Update is Reload with a new configuration: new bindings, sources, workers,
+// timeouts. The same guarantees apply.
+func (a *App) Update(ctx context.Context, cfg AppConfig) error
+
+// Version is the version of the program currently live.
+func (a *App) Version() string
 
 func (a *App) Stats() Stats
 ```
@@ -151,6 +165,7 @@ type Message struct {
 // every binding, so outputs, data sources and services can log or route by it.
 type MessageInfo struct {
     App, Input, ID, Key string
+    Version             string // the program version that ran the message
 }
 
 type Result struct {
@@ -486,7 +501,100 @@ A zero field inherits: from `Options` for an app, from the built-in default
 for `Options`. There is no way to set an infinite timeout. Exceeding a
 timeout is an `ErrTimeout` runtime error; exceeding a limit is `ErrLimit`.
 
-## 11. Packages with implementations
+## 11. Live updates
+
+Programs change while they run: in a real deployment, agents edit their own
+Jeva code constantly. Updating an app is therefore an ordinary, safe
+operation, not maintenance.
+
+### 11.1 Guarantees
+
+1. **Nothing is lost.** Messages queued during an update stay queued. Intake
+   never stops.
+2. **Nothing is cut short.** A run that has started finishes on the version
+   it started with.
+3. **One version at a time.** The new version goes live only after every run
+   of the old version has finished. Two versions never handle messages at the
+   same moment, so the app stays one stream of events (spec §3.4), even with
+   several workers.
+4. **A bad version never goes live.** It must compile, its bindings must be
+   complete, and `Verify` must accept it. Otherwise the current version keeps
+   running, the error is returned, and `OnReload` reports it.
+5. **Every message knows its version.** `MessageInfo.Version` appears in
+   results, errors, traces and logs.
+
+### 11.2 How an update proceeds
+
+1. **Snapshot.** Read every source file once. The new version is compiled
+   from that snapshot, so a file changing in the middle cannot produce a mix
+   of old and new.
+2. **Skip if unchanged.** If the snapshot has the same version as the live
+   program, stop.
+3. **Compile, bind, verify.** All of this happens while the old version keeps
+   handling messages.
+4. **Switch.** Workers finish the runs they have, then take no new message
+   until the switch. The live program is replaced, and workers continue with
+   the next queued message on the new version. The pause lasts as long as the
+   longest run in progress, bounded by the run timeout.
+5. **Report.** `OnReload` receives the outcome.
+
+Updates of one app are serialized. If several arrive during one update, only
+the latest is applied afterwards; the ones in between are skipped.
+
+```go
+type ReloadEvent struct {
+    App          string
+    From, To     string        // versions; To is "" when the update failed
+    Changed      []string      // files that differ from the live version
+    Err          error         // *CompileError, *BindError, the Verify error, or nil
+    Wait         time.Duration // how long the switch waited for running runs
+}
+```
+
+### 11.3 Binding names that appear later
+
+An agent editing its program may declare a new output or data source. Fixed
+maps would make that update fail until a person changed the configuration. A
+`Resolver` binds such names when they appear:
+
+```go
+type Resolver interface {
+    Output(name string) (Output, error)
+    Data(name string) (DataSource, error)
+    Service(name string) (Service, error)
+}
+```
+
+The maps in `AppConfig` are consulted first, then the resolver. A resolver
+that returns an error, or no binding, makes the update fail as a
+`*BindError`, and the old version keeps running. For example, a resolver
+can bind every data name to a folder of the same name, so a new
+`data glossary` works as soon as `glossary/` exists. Services are bound
+only by explicit configuration unless the resolver chooses otherwise, since
+they act on the world.
+
+### 11.4 Watching sources
+
+With `Watch` set, the app checks its sources at that interval and reloads
+when they change. `fs.FS` has no change notifications, so watching compares
+modification times and sizes, then content, of the files in
+`Program.Files()` and of any file newly included. It needs no dependency.
+Hosts that already have notifications call `Reload` themselves.
+
+Writers should replace files atomically (write a temporary file, then
+rename) so that a half-written file is never read. If one is read anyway, it
+almost always fails to compile, and the current version keeps running until
+the next check.
+
+### 11.5 Verify
+
+`Verify` is the place for checks a compiler cannot make, before a new
+version goes live: running the app's test messages against a mock model,
+requiring that certain inputs still have handlers, or rejecting changes
+that remove an output. With `jevatest`, a verify function can replay
+recorded messages and compare emissions.
+
+## 12. Packages with implementations
 
 ```go
 package output
@@ -594,13 +702,15 @@ func (h *Harness) HandleErr(input string, body any) (*jeva.Result, error)
 func (h *Harness) Emitted(output string) []jeva.Value         // everything emitted to output so far
 ```
 
-## 12. Thread safety and lifecycle
+## 13. Thread safety and lifecycle
 
 - Every exported method of `Runtime`, `App` and `Program` is safe for
   concurrent use.
 - `Load` starts the app's workers immediately. With `Workers: 1` there is one
   worker and messages run in queue order. With more, messages with the same
   `Key` still run in order (spec §3.4).
+- `Reload`, `Update` and watching never lose a message, never cut a run
+  short, and never run two versions at once (§11).
 - A compiled program is immutable. Each run has its own frame and its own
   data cache, so runs share nothing that changes.
 - Bindings are called from worker goroutines, possibly at the same time when
@@ -613,7 +723,7 @@ func (h *Harness) Emitted(output string) []jeva.Value         // everything emit
   logged with a stack trace, and reported as `ErrValue` so the app keeps
   serving.
 
-## 13. A complete example
+## 14. A complete example
 
 ```go
 package main
@@ -676,7 +786,7 @@ func tasksQuery(r jeva.DataRequest) (string, []any, error) {
 }
 ```
 
-## 14. Open points
+## 15. Open points
 
 1. **`Program` separate from `App`.** Compiling is available on its own
    (`jeva.Compile`), for checking and for tools. `Load` compiles from the
@@ -691,6 +801,10 @@ func tasksQuery(r jeva.DataRequest) (string, []any, error) {
 4. **Unknown bindings are errors.** Binding a name the program does not
    declare fails `Load`, which catches typos but means a shared configuration
    cannot bind extra names. Proposed: error.
-5. **The CLI.** `jeva check` and `jeva run` need a way to bind outputs and
+5. **Switching waits for running runs.** Guarantee 3 in §11.1 means a long
+   run delays the new version, up to the run timeout. The alternative lets
+   old and new versions overlap briefly, which is faster but breaks the
+   single stream. Proposed: wait.
+6. **The CLI.** `jeva check` and `jeva run` need a way to bind outputs and
    data without Go code, probably a small JSON configuration file. To be
    designed separately.
