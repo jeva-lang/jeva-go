@@ -1,0 +1,60 @@
+// The wish dispatcher, the demo of Jeva for Go.
+//
+// Someone says what they want. Every agent who could help gets the wish,
+// and the person's mood is read from what they want. The message's context
+// is their mood before this wish, so the mood carries from wish to wish.
+
+input  wish          // what the person wants; context: their mood so far
+output government
+output employer
+output friends
+output partner
+output myself
+output feeling       // the person's mood after this wish
+
+noul helps(agent, role) "Could ${agent} help the person get what they want in `message`?" > 0.5 {
+    yes: role
+    no:  "${agent} has no real part in getting this"
+}
+
+score mood(feeling) """
+    How much ${feeling} does the person feel now? Judge by what they want
+    in `message`, and by their mood before it in `context`: moods change
+    gradually unless the wish shows a clear change.
+    """ {
+    levels {
+        - None
+        - A little
+        - Some
+        - Much
+        - Very much
+    }
+}
+
+on wish as w {
+    let a = ask {
+        government: helps("the government", "Laws, public services, benefits, taxes, permits, public safety")
+        employer:   helps("their employer", "Pay, working hours, career, the workplace, time off")
+        friends:    helps("their friends", "Company, fun, advice, support, doing things together")
+        partner:    helps("their partner", "Love, closeness, home life, shared plans, family")
+        myself:     helps("they themselves", "What they can do or change by their own effort, habits or choices")
+        happiness:  mood("happiness")
+        energy:     mood("energy")
+        stress:     mood("stress")
+        hope:       mood("hope")
+    }
+
+    let sent = 0
+    if (a.government) { emit government(w); sent = sent + 1 }
+    if (a.employer)   { emit employer(w);   sent = sent + 1 }
+    if (a.friends)    { emit friends(w);    sent = sent + 1 }
+    if (a.partner)    { emit partner(w);    sent = sent + 1 }
+    if (a.myself || sent == 0) { emit myself(w) }
+
+    emit feeling({
+        happiness: a.happiness.value
+        energy:    a.energy.value
+        stress:    a.stress.value
+        hope:      a.hope.value
+    })
+}
