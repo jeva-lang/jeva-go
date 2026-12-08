@@ -5,10 +5,10 @@ programming fast AI judgment with System One models such as TypeSafe's Jev.
 
 > **Status: early.** The compiler (`internal/…`), the public runtime
 > (`jeva`: apps, queue and workers, bindings, timeouts, traces, live reload)
-> and a scripted model (`model/mock`) are written. The model providers for
-> TypeSafe Jev and the OpenAI Decisions API are next, then the ready-made
-> outputs and data sources, `jevatest` and the CLI. The design is in
-> [docs/design.md](docs/design.md) and the API in [docs/api.md](docs/api.md).
+> and the models (`model/jev` for TypeSafe Jev, `model/decisions` for the
+> OpenAI Decisions API, `model/mock` for tests) are written. Next are the
+> ready-made outputs and data sources, `jevatest` and the CLI. The design is
+> in [docs/design.md](docs/design.md) and the API in [docs/api.md](docs/api.md).
 > The language itself is specified in [jeva-lang/jeva](https://github.com/jeva-lang/jeva).
 
 ## Goals

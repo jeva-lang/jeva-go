@@ -1,7 +1,8 @@
 # jeva-go API
 
-**Status:** the `jeva` package and `model/mock` are implemented as described
-here. The other packages of §12 are not written yet.
+**Status:** the `jeva` package and the models (`model/jev`,
+`model/decisions`, `model/mock`) are implemented as described here. The
+other packages of §12 are not written yet.
 
 This is the public API of `github.com/jeva-lang/jeva-go`, written as Go
 declarations with their documentation. Method bodies and unexported fields
@@ -680,25 +681,28 @@ func HTTP(baseURL string, opts HTTPOptions) jeva.DataSource
 ```go
 package jev // github.com/jeva-lang/jeva-go/model/jev: TypeSafe Jev
 
-func New(opts Options) jeva.Model
+func New(opts Options) *Model // implements jeva.Model; panics without APIKey or Model
 
 type Options struct {
     APIKey        string       // required
     Model         string       // required
     BaseURL       string       // "": https://api.typesafe.ai
+    Headers       http.Header  // added to every request
     Client        *http.Client // nil: a client with sane defaults
-    MaxConcurrent int          // 0: 8
-    Retries       int          // 0: 2; transport errors and 5xx only
+    MaxConcurrent int          // requests in flight; 0: 8
+    Retries       int          // 0: 2; negative: none
 }
+
+type HTTPError struct { Provider string; Status int; Message, Body string }
 ```
 
 ```go
 package decisions // github.com/jeva-lang/jeva-go/model/decisions: the OpenAI Decisions API
 
-func New(opts Options) jeva.Model
+func New(opts Options) *Model // implements jeva.Model; panics without Model or authentication
 
 type Options struct {
-    APIKey        string
+    APIKey        string            // a bearer token; "" when Headers authenticate
     Model         string            // the model, or the deployment name on Azure
     BaseURL       string            // "": https://api.openai.com; Azure or a gateway otherwise
     Headers       http.Header       // e.g. "api-key" for Azure instead of a bearer token
@@ -708,12 +712,39 @@ type Options struct {
 }
 ```
 
+Both providers share one HTTP client:
+
+- **Retries** cover network errors, HTTP 408, 429 and 5xx, with
+  exponential backoff and jitter. They honor `Retry-After`, and they stop
+  when the request's context has no time left. Other statuses fail at
+  once. Every error is an `*HTTPError` carrying the API's explanation.
+- **`MaxConcurrent`** bounds the requests in flight for each provider
+  value, across every app that uses it.
+- **Responses** are limited to 16 MiB.
+- **Answers are read strictly.** A missing answer, a wrong type, or a
+  missing field or probability is an error. The runtime then checks the
+  values (§7).
+- **Values the APIs do not accept as they are:**
+  - Jev takes text, objects and arrays as `state` and as descriptions. Other
+    values go as their JSON form, as text; a level without a description
+    goes as `""`.
+  - Decisions takes text. The state, structured instructions and
+    descriptions go as their JSON form; text goes as it is.
+- **Refusals:** a Decisions answer of type `refusal` becomes a refused
+  answer, which is a `model` error in the program. Jev has no refusals.
+
+For Azure, set `BaseURL` to `https://<resource>.openai.azure.com/openai` and
+pass the key as `Headers: http.Header{"Api-Key": {key}}`.
+
 ```go
 package mock // github.com/jeva-lang/jeva-go/model/mock: scripted answers
 
 // New answers each question by its name. Questions with no scripted answer
 // get the default: noul 0.5, the first option, the lowest level.
-func New(answers map[string]jeva.Answer) jeva.Model
+func New(answers map[string]jeva.Answer) *Model
+func Func(f func(q jeva.Question, state jeva.Value) jeva.Answer) *Model
+func (m *Model) Set(question string, a jeva.Answer)
+func (m *Model) Requests() []*jeva.ModelRequest
 
 func Noul(p float64) jeva.Answer
 func Choice(option string, confidence float64) jeva.Answer
