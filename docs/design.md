@@ -377,7 +377,7 @@ github.com/jeva-lang/jeva-go/zerolog   separate module: slog → zerolog adapter
    probabilities? That is useful for experiments but gives weaker answers.
 2. ~~Missing files in `data.Files`~~: decided, a `data` error.
 3. ~~Persistent queue~~: decided, in memory, behind a `Queue` interface.
-4. **Order with several workers.** The `Key` rule above changes the spec's
-   provisional rule (§3.3) and settles part of open question 3
-   (concurrency). If accepted, the spec should describe it.
+4. ~~Order with several workers~~: decided. One worker by default, a single
+   stream of events; `Workers: n` is opt-in, ordered per `Key`. The spec
+   describes this in §3.4.
 5. **The minimum Go version.** Proposed: Go 1.24.
