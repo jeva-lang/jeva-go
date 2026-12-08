@@ -1,4 +1,4 @@
-// The wish dispatcher, the demo of Jeva for Go.
+// The wish dispatcher, the demo of Jeva for Go (jeva.alexna.ca/go/demo).
 //
 // Someone says what they want. Every agent who could help gets the wish,
 // and the person's mood is read from what they want. The message's context
