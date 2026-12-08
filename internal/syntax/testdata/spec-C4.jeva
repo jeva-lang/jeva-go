@@ -1,0 +1,43 @@
+// body:    the new post, { author, text }
+// context: { recent: [post, …] }, the conversation so far
+input  chat
+output reply_needed, moderation
+
+let house_rules = """
+    #include "policies/house-rules.md"
+    """
+
+noul needs_reply "Does `new_post` need a reply from us?" {
+    inspect: ["`new_post`", "`conversation`"]
+    yes: "The author asks us something, waits on us, or reports a problem"
+    no:  "Thanks, acknowledgements, or chatter between other people"
+}
+
+noul breaks_rules "Does `new_post` break `rules`?" >= 0.7
+
+score heat "How heated is the conversation?" confidence >= 0.6 {
+    levels {
+        - Calm
+        - Some friction
+        - Hostile, with insults or threats
+    }
+}
+
+on chat {
+    let a = ask {
+        conversation: chat.context.recent
+        new_post:     chat.body
+        rules:        house_rules
+    } {
+        needs_reply
+        breaks_rules
+        heat
+    }
+
+    if (a.breaks_rules || (a.heat.sure && a.heat >= 1.5)) {
+        emit moderation(chat)
+    }
+    if (a.needs_reply) {
+        emit reply_needed(chat)
+    }
+}

@@ -1,0 +1,8 @@
+input  inbox
+output urgent
+
+on inbox as message {
+    if (noul(message, "Does this need a response today?")) {
+        emit urgent(message)
+    }
+}

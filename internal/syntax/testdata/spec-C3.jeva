@@ -1,0 +1,8 @@
+input   inbox
+output  reply
+service draft_reply
+
+on inbox as message {
+    let draft = call draft_reply(message)
+    emit reply(draft)
+}

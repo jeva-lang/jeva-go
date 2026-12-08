@@ -1,0 +1,39 @@
+// Which project and task is this message about?
+// The projects and their tasks live in the host's tracker. The program reads
+// them, asks the model to place each message, and files it, or hands it to a
+// person when the model is not sure.
+
+input  inbox             // body: the message text
+output filed             // { message, project, task }: a message placed in the tracker
+output triage            // messages that could not be placed with confidence
+data   projects          // [{ id, name, about, goals }, …]
+data   tasks             // [{ id, title, notes }, …]: the request names the project
+
+choice project "Which project is `message` about?" confidence >= 0.7 {
+    focus: "What the message is about, not who sent it or where it was posted"
+    options {
+        from projects("active").{id, name, about, goals} by id
+        none: Personal, social, or about something none of the projects cover
+    }
+}
+
+choice task(project) "Which task of this project is `message` about?" confidence >= 0.6 {
+    options {
+        from tasks("open tasks of ${project}").{id, title, notes} by id
+        none: About the project, but not about any of its open tasks
+    }
+}
+
+on inbox as message {
+    let p = project()
+
+    case (p) {
+        "none" => return
+        unsure => emit triage(message)
+        else   => {
+            let t = task(p.value)
+            let task_id = if (t.sure && t.value != "none") t.value else null
+            emit filed({ message: message, project: p.value, task: task_id })
+        }
+    }
+}

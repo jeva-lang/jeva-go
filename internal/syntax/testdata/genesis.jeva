@@ -1,0 +1,47 @@
+// Hello, world.
+// Every morning God wakes up, looks at the world, and speaks.
+// The angels carry the word out.
+
+input  morning           // God wakes; the message's context is the world as it is now
+output angels            // messengers who carry out the word
+
+let days = [
+    { work: "light",               word: "Let there be light." },
+    { work: "a firmament",         word: "Let there be a firmament in the midst of the waters." },
+    { work: "dry land and plants", word: "Let the dry land appear, and let the earth bring forth grass." },
+    { work: "sun, moon and stars", word: "Let there be lights in the firmament of the heaven." },
+    { work: "fish and birds",      word: "Let the waters bring forth the moving creature that hath life, and fowl that may fly." },
+    { work: "beasts and mankind",  word: "Let the earth bring forth the living creature, and let us make man in our image." },
+]
+
+choice feeling "Looking at the world in `context` this morning, how does it feel?" {
+    options {
+        empty:    Nothing has been made yet; darkness is upon the face of the deep
+        good:     What has been made is whole and as intended
+        not_good: Something that was made is missing or broken
+    }
+}
+
+noul exists(thing) "Does the world in `context` contain ${thing}?"
+
+on morning {
+    let remark = ""
+
+    case (feeling()) {          // asked about this morning: the world is its context
+        "empty"    => remark = "In the beginning."
+        "good"     => remark = "And God saw that it was good."
+        "not_good" => {
+            emit angels("It is not good. Mend what was made.")
+            return
+        }
+    }
+
+    for day in days {
+        if (!exists(day.work)) {
+            emit angels("${remark} ${day.word}")
+            return
+        }
+    }
+
+    emit angels("And God saw every thing that he had made, and, behold, it was very good. Now rest.")
+}

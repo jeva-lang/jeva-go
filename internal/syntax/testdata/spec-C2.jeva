@@ -1,0 +1,19 @@
+input  chat, email, dm
+output support_agent, billing_agent, review
+
+choice route "Who should handle this?" confidence >= 0.7 {
+    options {
+        support: Product problems, login issues, bugs
+        billing: Charges, refunds, invoices, plan changes
+        other
+    }
+}
+
+on chat, email, dm as message {
+    case (route()) {
+        "support" => emit support_agent(message)
+        "billing" => emit billing_agent(message)
+        "other"   => emit review(message)
+        unsure    => emit review(message)
+    }
+}
