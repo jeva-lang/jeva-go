@@ -94,7 +94,7 @@ on inbox as m { emit out(m) }
 
 func TestCompile(t *testing.T) {
 	fsys := jeva.Texts(map[string]string{
-		"main.jeva": "#include \"lib/q.jeva\"\ninput inbox\ninput unused\noutput out\ndata db\nservice svc\non inbox { if (spam()) { emit out(db(\"x\")) } }\n",
+		"main.jeva":  "#include \"lib/q.jeva\"\ninput inbox\ninput unused\noutput out\ndata db\nservice svc\non inbox { if (spam()) { emit out(db(\"x\")) } }\n",
 		"lib/q.jeva": "noul spam \"Is this spam?\"\n",
 	})
 	p, err := jeva.Compile(fsys, "main.jeva")
