@@ -1,0 +1,33 @@
+# The wish dispatcher demo API behind jeva.alexna.ca/go/demo.
+# Installed by demo/deploy/deploy.sh. The key is in /etc/jeva-demo.env
+# (TYPESAFE_API_KEY=...), readable by root only; systemd reads it.
+
+[Unit]
+Description=Jeva demo API (wish dispatcher)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/jeva-demo/jeva-demo -addr 127.0.0.1:8081 -env /dev/null -ip-header X-Real-IP -cap 2000 -per-minute 10
+EnvironmentFile=-/etc/jeva-demo.env
+DynamicUser=yes
+Restart=on-failure
+RestartSec=3
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
