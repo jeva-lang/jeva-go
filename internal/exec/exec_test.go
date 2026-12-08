@@ -564,8 +564,8 @@ on inbox { emit out(3) }
 	if len(errs) != 1 || strings.Join(e.emitted, ",") != "out 1,out 3" {
 		t.Errorf("errs %v emitted %v", errs, e.emitted)
 	}
-	if !p.Handles("inbox") || p.Handles("other") {
-		t.Error("Handles")
+	if p.Handlers("inbox") == 0 || p.Handlers("other") != 0 {
+		t.Error("Handlers")
 	}
 }
 

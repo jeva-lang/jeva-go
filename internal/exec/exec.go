@@ -37,6 +37,12 @@ type Env interface {
 	Emit(ctx context.Context, at api.Pos, output string, v Value) error
 }
 
+// CacheReporter is implemented by an Env that wants to know about data
+// reads answered from the run's cache, for tracing.
+type CacheReporter interface {
+	Cached(at api.Pos, source, text string, v Value)
+}
+
 // Limits bound one run. A zero field means no limit.
 type Limits struct {
 	ModelRequests int // model requests per run
@@ -66,7 +72,7 @@ func fail(kind api.ErrorKind, at api.Pos, what string, err error) {
 	if errors.As(err, &e) {
 		panic(e)
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		kind = api.ErrTimeout
 	}
 	panic(&Error{Kind: kind, Msg: what + ": " + err.Error(), Pos: at, Err: err})
@@ -100,16 +106,25 @@ type handler struct {
 // the others. Run returns the errors of the failed handlers.
 func (p *Program) Run(ctx context.Context, env Env, lim Limits, input string, body, context Value) []*Error {
 	var errs []*Error
-	for _, h := range p.handlers[input] {
-		if err := p.runHandler(ctx, env, lim, h, input, body, context); err != nil {
+	for i := range p.handlers[input] {
+		if err := p.RunHandler(ctx, env, lim, input, i, body, context); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errs
 }
 
-// Handles reports whether any handler listens on input.
-func (p *Program) Handles(input string) bool { return len(p.handlers[input]) > 0 }
+// Handlers returns the number of handlers listening on input.
+func (p *Program) Handlers(input string) int { return len(p.handlers[input]) }
+
+// HandlerPos returns the position of the i-th handler listening on input.
+func (p *Program) HandlerPos(input string, i int) api.Pos { return p.handlers[input][i].at }
+
+// RunHandler runs the i-th handler listening on input, with its own run
+// state.
+func (p *Program) RunHandler(ctx context.Context, env Env, lim Limits, input string, i int, body, context Value) *Error {
+	return p.runHandler(ctx, env, lim, p.handlers[input][i], input, body, context)
+}
 
 func (p *Program) runHandler(ctx context.Context, env Env, lim Limits, h *handler, input string, body, context Value) (err *Error) {
 	r := &run{ctx: ctx, env: env, lim: lim, body: body, context: context}
@@ -191,6 +206,9 @@ func (r *run) tick(at api.Pos) {
 func (r *run) read(at api.Pos, source, text string) Value {
 	k := dataKey{source, text}
 	if v, ok := r.cache[k]; ok {
+		if c, ok := r.env.(CacheReporter); ok {
+			c.Cached(at, source, text, v)
+		}
 		return v
 	}
 	v, err := r.env.Read(r.ctx, at, source, text)

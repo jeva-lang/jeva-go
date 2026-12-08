@@ -1,6 +1,7 @@
 # jeva-go API
 
-**Status:** draft for discussion. Nothing here is implemented.
+**Status:** the `jeva` package and `model/mock` are implemented as described
+here. The other packages of §12 are not written yet.
 
 This is the public API of `github.com/jeva-lang/jeva-go`, written as Go
 declarations with their documentation. Method bodies and unexported fields
@@ -177,6 +178,7 @@ type Emission struct {
     Output  string
     Value   Value
     Message MessageInfo
+    Pos     Pos // the emit statement
 }
 ```
 
@@ -213,6 +215,10 @@ func (r *Record) Names() []string                   // in order
 func (r *Record) All() iter.Seq2[string, Value]     // in order
 func (r *Record) MarshalJSON() ([]byte, error)      // keeps the order
 func (r *Record) UnmarshalJSON(b []byte) error      // keeps the order
+
+// ToJSON and FromJSON encode and decode values, keeping record field order.
+func ToJSON(v Value) ([]byte, error)
+func FromJSON(b []byte) (Value, error)
 
 // ToValue converts a Go value: strings, numbers of any type, bools, nil,
 // slices, maps with string keys (fields sorted by name, as encoding/json
@@ -272,6 +278,17 @@ type Queue interface {
 type Queued struct {
     Input   string
     Message Message
+}
+```
+
+Data sources and services may also return plain Go values, such as `int`
+or `map[string]any`; the runtime converts them with `ToValue`. A queue
+that can refuse a message at once implements `TryPutter`, which `TrySend`
+uses; for other custom queues `TrySend` waits as `Send` does:
+
+```go
+type TryPutter interface {
+    TryPut(q Queued) error // ErrQueueFull when full
 }
 ```
 
@@ -352,6 +369,7 @@ var (
     ErrUnknownInput = errors.New("jeva: unknown input")
     ErrQueueFull    = errors.New("jeva: queue full")
     ErrClosed       = errors.New("jeva: closed")
+    ErrNoModel      = errors.New("jeva: no model: set AppConfig.Model or Options.Model")
 )
 
 // CompileError lists every diagnostic of a failed compilation, errors and
@@ -387,9 +405,12 @@ func (p Pos) String() string // "file:line:column"
 type BindError struct {
     Missing []string // declared but not bound, e.g. "output review"
     Unknown []string // bound but not declared, e.g. "data projcts"
+    Errs    []error  // errors returned by the Resolver
 }
 
-// RuntimeError is a failed run (spec §15.2).
+// RuntimeError is a failed run of a handler (spec §15.2). When several
+// handlers of one message fail, Handle returns their errors joined
+// (errors.Join); errors.As finds the first.
 type RuntimeError struct {
     Kind    ErrorKind
     Message string
@@ -420,9 +441,11 @@ Every runtime error is also logged at error level with `app`, `input`,
 ## 9. Traces and stats
 
 ```go
-// Trace records one run, for debugging and audit: why did the agent do that?
+// Trace records one run of a handler, for debugging and audit: why did the
+// agent do that? A message with several handlers produces several traces.
 type Trace struct {
     Message  MessageInfo
+    Handler  Pos // the handler that ran
     Start    time.Time
     Duration time.Duration
     Steps    []Step
@@ -468,8 +491,10 @@ type ServiceStep struct {
 }
 
 type Stats struct {
+    Version                 string // the program live now
     Queued, Running         int
-    Handled, Failed         uint64
+    Handled, Failed         uint64 // messages; a message fails when any of its handlers fails
+    Reloads, FailedReloads  uint64
     ModelRequests           uint64
     ModelTime               time.Duration
     InputTokens             uint64
@@ -538,8 +563,20 @@ operation, not maintenance.
    longest run in progress, bounded by the run timeout.
 5. **Report.** `OnReload` receives the outcome.
 
-Updates of one app are serialized. If several arrive during one update, only
-the latest is applied afterwards; the ones in between are skipped.
+Updates of one app are serialized: each one waits for the one before it.
+
+`Queue` and `QueueSize` are fixed when the app is loaded; `Update` ignores
+them, since replacing the queue could lose messages. Every other field of
+`AppConfig` can change, `Workers` included.
+
+A message already queued for an input that the new version no longer
+declares is dropped: it is logged, counted as failed, and `Handle` returns
+`ErrUnknownInput`.
+
+**Reloading from inside a run.** A service may edit the app's own program
+and call `Reload` with the context it was given. The switch has to wait for
+that very run, so `Reload` then returns as soon as the new version is
+compiled, bound and verified, and the switch happens when the run ends.
 
 ```go
 type ReloadEvent struct {
@@ -715,9 +752,13 @@ func (h *Harness) Emitted(output string) []jeva.Value         // everything emit
   data cache, so runs share nothing that changes.
 - Bindings are called from worker goroutines, possibly at the same time when
   `Workers > 1`.
-- `Unload` and `Close` stop intake, drain the queue, and wait for running
-  runs until their context ends; runs still going then are cancelled and end
-  with `ErrTimeout`.
+- `Unload` and `Close` stop intake, drain the built-in queue, and wait for
+  running runs until their context ends; runs still going then are cancelled
+  and end with `ErrTimeout`, and messages still queued are dropped (callers
+  of `Handle` get `ErrClosed`). A custom `Queue` is not drained: the app
+  stops taking from it and its messages stay there.
+- Calling `Unload` or `Close` from inside one of the app's own runs waits
+  for that run, until the context ends.
 - A panic inside a binding is recovered and becomes a runtime error of that
   binding's kind. A panic inside the runtime itself is a bug; it is recovered,
   logged with a stack trace, and reported as `ErrValue` so the app keeps
@@ -788,19 +829,11 @@ func tasksQuery(r jeva.DataRequest) (string, []any, error) {
 
 ## 15. Open points
 
-1. **`Program` separate from `App`.** Compiling is available on its own
-   (`jeva.Compile`), for checking and for tools. `Load` compiles from the
-   app's sources itself. Is that split right, or should `Load` also accept an
-   already compiled `Program`?
-2. **Map order in `ToValue`.** Go maps have no order, so their fields are
-   sorted by name, as `encoding/json` does. Structs and `*Record` keep their
-   order. Acceptable?
-3. **`Handle` and cancellation.** When the caller's context ends, `Handle`
-   stops waiting but the run continues, because stopping a run halfway
-   through would leave effects half done. Is that the right choice?
-4. **Unknown bindings are errors.** Binding a name the program does not
-   declare fails `Load`, which catches typos but means a shared configuration
-   cannot bind extra names. Proposed: error.
+1. ~~`Program` separate from `App`~~: decided. `Compile` stands alone;
+   `Load` compiles from the app's sources.
+2. ~~Map order in `ToValue`~~: decided, sorted by name.
+3. ~~`Handle` and cancellation~~: decided, the run continues.
+4. ~~Unknown bindings~~: decided, an error.
 5. ~~Switching waits for running runs~~: decided, wait (§11.1).
 6. **The CLI.** `jeva check` and `jeva run` need a way to bind outputs and
    data without Go code, probably a small JSON configuration file. To be
