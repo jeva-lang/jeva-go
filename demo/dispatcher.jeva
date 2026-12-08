@@ -16,7 +16,7 @@ output feeling       // the person's mood after this wish
 let sure_enough = 0.3   // below this confidence, a feeling does not move
 let settle = 0.15       // each wish, a feeling settles this far back to 2
 
-noul turns_to(agent, role) "Would the person turn to ${agent} to get what they want in `message`?" > 0.4 {
+noul turns_to(agent, role) "Would the person turn to ${agent} to get what they want in `message`?" > 0.5 {
     yes: role
     no:  "Not something they would bring to ${agent}"
 }
