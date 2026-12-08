@@ -1,8 +1,8 @@
 // The wish dispatcher, the demo of Jeva for Go (jeva.alexna.ca/go/demo).
 //
-// Someone says what they want. The wish goes to whoever they would most
-// likely turn to for it, and to anyone else they very likely would. Their
-// mood moves with what they want. The message's context is their mood
+// Someone says what they want. The wish goes to everyone they might turn
+// to for it, so often to several agents, and always at least to the most
+// likely one. Their mood moves with what they want. The message's context is their mood
 // before this wish, so the mood carries from wish to wish.
 
 input  wish          // what the person wants; context: their mood so far
@@ -16,7 +16,7 @@ output feeling       // the person's mood after this wish
 let sure_enough = 0.3   // below this confidence, a feeling does not move
 let settle = 0.15       // each wish, a feeling settles this far back to 2
 
-noul turns_to(agent, role) "Would the person turn to ${agent} to get what they want in `message`?" > 0.7 {
+noul turns_to(agent, role) "Would the person turn to ${agent} to get what they want in `message`?" > 0.25 {
     yes: role
     no:  "Not something they would bring to ${agent}"
 }
@@ -57,8 +57,8 @@ on wish as w {
         hope:       change("hope")
     }
 
-    // The most likely agent always gets the wish; the others, when they
-    // pass the question's threshold.
+    // Every agent that passes the question's threshold gets the wish; the
+    // most likely agent gets it even when none passes.
     let best = max(max(max(a.government.p, a.employer.p), max(a.friends.p, a.partner.p)), a.myself.p)
     if (a.government || a.government.p == best) { emit government(w) }
     if (a.employer   || a.employer.p == best)   { emit employer(w) }
