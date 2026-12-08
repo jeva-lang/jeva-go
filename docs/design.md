@@ -38,6 +38,8 @@ name, and it goes into the app's queue.
 
 ## 3. API sketch
 
+The exact API, with every type and signature, is in [api.md](api.md).
+
 ```go
 rt := jeva.New(jeva.Options{
     Logger:   slog.Default(),
