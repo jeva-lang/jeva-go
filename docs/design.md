@@ -225,8 +225,13 @@ text, list or record, and any error stops the handler with a `data` error.
 
 | Model | Notes |
 |---|---|
-| `jev.New(opts)` | TypeSafe Jev, `POST /v1/systemone`. Retries transport failures and 5xx responses with backoff; never retries a 4xx. Limits concurrent requests per provider. |
+| `jev.New(opts)` | TypeSafe Jev, `POST /v1/systemone`. |
+| `decisions.New(opts)` | the OpenAI Decisions API, `POST /v1/decisions`: OpenAI (GPT-6 Luna), Azure (GPT-6 Luna, Microsoft-Decision-1), and gateways that serve other models in this format. Base URL and auth are configurable. |
 | `mock.New(answers)` | scripted answers, for tests and offline runs |
+
+Both real providers retry transport failures and 5xx responses with backoff,
+never retry a 4xx or a refusal, and limit concurrent requests. A refusal is a
+`model` error (spec §15.3). The mappings are in the spec's Appendix A.
 
 ## 7. Values
 
@@ -342,6 +347,7 @@ github.com/jeva-lang/jeva-go
   data/           data source implementations
   service/        service adapters
   model/jev/      TypeSafe Jev
+  model/decisions/ the OpenAI Decisions API
   model/mock/     scripted answers
   jevatest/       test helpers: load from strings, run, assert on emissions
   cmd/jeva/       the CLI: run, check, and later fmt
@@ -371,10 +377,8 @@ github.com/jeva-lang/jeva-go/zerolog   separate module: slog → zerolog adapter
 
 ## 12. Open questions
 
-1. **Other model providers.** Only TypeSafe offers native noul, choice and
-   score answers. Should jeva-go also offer adapters that emulate them on
-   general language models (OpenAI, Anthropic, Gemini), with approximate
-   probabilities? That is useful for experiments but gives weaker answers.
+1. ~~Other model providers~~: decided. Two real providers, TypeSafe Jev and
+   the OpenAI Decisions API. No emulation on chat models.
 2. ~~Missing files in `data.Files`~~: decided, a `data` error.
 3. ~~Persistent queue~~: decided, in memory, behind a `Queue` interface.
 4. ~~Order with several workers~~: decided. One worker by default, a single
