@@ -1,8 +1,9 @@
 // The wish dispatcher, the demo of Jeva for Go (jeva.alexna.ca/go/demo).
 //
-// Someone says what they want. Every agent who could help gets the wish,
-// and the person's mood is read from what they want. The message's context
-// is their mood before this wish, so the mood carries from wish to wish.
+// Someone says what they want. The wish goes to whoever they would most
+// likely turn to for it, and to anyone else they very likely would. Their
+// mood moves with what they want. The message's context is their mood
+// before this wish, so the mood carries from wish to wish.
 
 input  wish          // what the person wants; context: their mood so far
 output government
@@ -12,49 +13,64 @@ output partner
 output myself
 output feeling       // the person's mood after this wish
 
-noul helps(agent, role) "Could ${agent} help the person get what they want in `message`?" > 0.5 {
+let sure_enough = 0.4   // below this confidence, a feeling does not move
+let settle = 0.25       // each wish, a feeling settles this far back to 2
+
+noul turns_to(agent, role) "Would the person turn to ${agent} to get what they want in `message`?" > 0.7 {
     yes: role
-    no:  "${agent} has no real part in getting this"
+    no:  "Not something they would bring to ${agent}"
 }
 
-score mood(feeling) """
-    How much ${feeling} does the person feel now? Judge by what they want
-    in `message`, and by their mood before it in `context`: moods change
-    gradually unless the wish shows a clear change.
+score change(feeling) """
+    How does wanting what is in `message` change the person's ${feeling},
+    compared with their mood before in `context`? The mood there runs from
+    0, none, to 4, very much.
     """ {
     levels {
-        - None
-        - A little
-        - Some
-        - Much
-        - Very much
+        - Much less ${feeling}
+        - Less ${feeling}
+        - About the same
+        - More ${feeling}
+        - Much more ${feeling}
     }
+}
+
+// moved settles a feeling a little towards the middle, then moves it by
+// the answer: half a level for less or more, a whole level for much less
+// or much more, within 0 to 4. An unsure answer does not move it.
+fn moved(before, change, confidence) {
+    let settled = before + (2 - before) * settle
+    if (confidence < sure_enough) { return round(settled, 1) }
+    return round(min(4, max(0, settled + (change - 2) / 2)), 1)
 }
 
 on wish as w {
     let a = ask {
-        government: helps("the government", "Laws, public services, benefits, taxes, permits, public safety")
-        employer:   helps("their employer", "Pay, working hours, career, the workplace, time off")
-        friends:    helps("their friends", "Company, fun, advice, support, doing things together")
-        partner:    helps("their partner", "Love, closeness, home life, shared plans, family")
-        myself:     helps("they themselves", "What they can do or change by their own effort, habits or choices")
-        happiness:  mood("happiness")
-        energy:     mood("energy")
-        stress:     mood("stress")
-        hope:       mood("hope")
+        government: turns_to("the government", "Laws, public services, benefits, taxes, permits, public safety")
+        employer:   turns_to("their employer", "Pay, working hours, career, the workplace, time off")
+        friends:    turns_to("their friends", "Company, fun, advice, support, doing things together")
+        partner:    turns_to("their partner", "Love, closeness, home life, shared plans, family")
+        myself:     turns_to("themselves", "What they can do or change by their own effort, habits or choices")
+        happiness:  change("happiness")
+        energy:     change("energy")
+        stress:     change("stress")
+        hope:       change("hope")
     }
 
-    let sent = 0
-    if (a.government) { emit government(w); sent = sent + 1 }
-    if (a.employer)   { emit employer(w);   sent = sent + 1 }
-    if (a.friends)    { emit friends(w);    sent = sent + 1 }
-    if (a.partner)    { emit partner(w);    sent = sent + 1 }
-    if (a.myself || sent == 0) { emit myself(w) }
+    // The most likely agent always gets the wish; the others, when they
+    // pass the question's threshold.
+    let best = max(max(max(a.government.p, a.employer.p), max(a.friends.p, a.partner.p)), a.myself.p)
+    if (a.government || a.government.p == best) { emit government(w) }
+    if (a.employer   || a.employer.p == best)   { emit employer(w) }
+    if (a.friends    || a.friends.p == best)    { emit friends(w) }
+    if (a.partner    || a.partner.p == best)    { emit partner(w) }
+    if (a.myself     || a.myself.p == best)     { emit myself(w) }
 
+    let before = wish.context
     emit feeling({
-        happiness: a.happiness.value
-        energy:    a.energy.value
-        stress:    a.stress.value
-        hope:      a.hope.value
+        happiness: moved(before.happiness, a.happiness.value, a.happiness.confidence)
+        energy:    moved(before.energy,    a.energy.value,    a.energy.confidence)
+        stress:    moved(before.stress,    a.stress.value,    a.stress.confidence)
+        hope:      moved(before.hope,      a.hope.value,      a.hope.confidence)
     })
 }

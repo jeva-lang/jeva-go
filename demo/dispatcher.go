@@ -187,7 +187,7 @@ func Scripted() jeva.Model {
 		"their employer":  {"money", "promotion", "job", "raise", "salary", "holiday", "vacation", "career", "work"},
 		"their friends":   {"friend", "guitar", "party", "fun", "lonely", "company", "advice"},
 		"their partner":   {"love", "baby", "holiday", "vacation", "home", "family", "hug", "date"},
-		"they themselves": {"money", "lose", "learn", "guitar", "quit", "friend", "apartment", "fit", "sleep", "read", "nap"},
+		"themselves":      {"money", "lose", "learn", "guitar", "quit", "friend", "apartment", "fit", "sleep", "read", "nap"},
 	}
 	moods := map[string]map[string]float64{ // how a wish moves each feeling
 		"happiness": {"love": -0.5, "lonely": -0.7, "quit": -0.8, "holiday": 0.4, "vacation": 0.4, "baby": 0.5, "party": 0.4},
@@ -207,7 +207,7 @@ func Scripted() jeva.Model {
 		switch q.Kind {
 		case jeva.Noul:
 			for agent, ws := range words {
-				if !strings.Contains(instr, "Could "+agent+" ") {
+				if !strings.Contains(instr, "turn to "+agent+" ") {
 					continue
 				}
 				for _, k := range ws {
@@ -219,20 +219,17 @@ func Scripted() jeva.Model {
 			}
 			return mock.Noul(0.12)
 		case jeva.Score:
-			c, _ := s.Get("context")
-			before, _ := c.(*jeva.Record)
+			// The levels run from much less (0) through about the same (2)
+			// to much more (4); the program moves the mood by half the
+			// distance from 2.
 			for f, ws := range moods {
-				if !strings.Contains(instr, "How much "+f+" ") {
+				if !strings.Contains(instr, "change the person's "+f+",") {
 					continue
 				}
 				level := 2.0
-				if before != nil {
-					v, _ := before.Get(f)
-					level, _ = v.(float64)
-				}
 				for k, d := range ws {
 					if strings.Contains(wish, k) {
-						level += d
+						level += 2 * d
 					}
 				}
 				level = math.Round(math.Max(0, math.Min(MaxLevel, level))*10) / 10
