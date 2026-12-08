@@ -74,7 +74,7 @@ func TestWish(t *testing.T) {
 		t.Errorf("sent %v", sent)
 	}
 	mood := out["mood"].(map[string]any)
-	if mood["stress"] != 3.4 || mood["hope"] != 3.5 { // settled, then moved
+	if mood["stress"] != 3.5 || mood["hope"] != 3.7 { // settled, then moved
 		t.Errorf("mood %v", mood)
 	}
 	asked := out["asked"].([]any)

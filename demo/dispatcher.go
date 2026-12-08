@@ -220,8 +220,8 @@ func Scripted() jeva.Model {
 			return mock.Noul(0.12)
 		case jeva.Score:
 			// The levels run from much less (0) through about the same (2)
-			// to much more (4); the program moves the mood by half the
-			// distance from 2.
+			// to much more (4); the program moves the mood by the distance
+			// from 2.
 			for f, ws := range moods {
 				if !strings.Contains(instr, "change the person's "+f+",") {
 					continue
@@ -229,7 +229,7 @@ func Scripted() jeva.Model {
 				level := 2.0
 				for k, d := range ws {
 					if strings.Contains(wish, k) {
-						level += 2 * d
+						level += d
 					}
 				}
 				level = math.Round(math.Max(0, math.Min(MaxLevel, level))*10) / 10

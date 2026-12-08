@@ -13,8 +13,8 @@ output partner
 output myself
 output feeling       // the person's mood after this wish
 
-let sure_enough = 0.4   // below this confidence, a feeling does not move
-let settle = 0.25       // each wish, a feeling settles this far back to 2
+let sure_enough = 0.3   // below this confidence, a feeling does not move
+let settle = 0.15       // each wish, a feeling settles this far back to 2
 
 noul turns_to(agent, role) "Would the person turn to ${agent} to get what they want in `message`?" > 0.7 {
     yes: role
@@ -36,12 +36,12 @@ score change(feeling) """
 }
 
 // moved settles a feeling a little towards the middle, then moves it by
-// the answer: half a level for less or more, a whole level for much less
-// or much more, within 0 to 4. An unsure answer does not move it.
+// the answer: a level for less or more, two for much less or much more,
+// within 0 to 4. An unsure answer does not move it.
 fn moved(before, change, confidence) {
     let settled = before + (2 - before) * settle
     if (confidence < sure_enough) { return round(settled, 1) }
-    return round(min(4, max(0, settled + (change - 2) / 2)), 1)
+    return round(min(4, max(0, settled + change - 2)), 1)
 }
 
 on wish as w {
